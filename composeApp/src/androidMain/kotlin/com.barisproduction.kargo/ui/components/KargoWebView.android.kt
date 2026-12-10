@@ -1,6 +1,8 @@
 package com.barisproduction.kargo.ui.components
 
 import android.graphics.Bitmap
+import android.os.Message
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -29,6 +31,16 @@ actual fun KargoWebView(
         modifier = modifier,
         factory = { context ->
             WebView(context).apply {
+                val mainWebView = this
+                settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    javaScriptCanOpenWindowsAutomatically = true
+                    setSupportMultipleWindows(true)
+                    loadWithOverviewMode = true
+                    useWideViewPort = true
+                }
+
                 webViewClient = object : WebViewClient() {
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                         super.onPageStarted(view, url, favicon)
@@ -53,11 +65,58 @@ actual fun KargoWebView(
                         error: WebResourceError?
                     ) {
                         super.onReceivedError(view, request, error)
-                        onError(error?.errorCode ?: 404)
-                        onLoadingStateChanged(false)
+                        if (request?.isForMainFrame == true) {
+                            onError(error?.errorCode ?: 404)
+                            onLoadingStateChanged(false)
+                        }
+                    }
+
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): Boolean {
+                        val targetUrl = request?.url?.toString() ?: return false
+                        return !(targetUrl.startsWith("http://") || targetUrl.startsWith("https://"))
                     }
                 }
-                settings.javaScriptEnabled = true
+
+                webChromeClient = object : WebChromeClient() {
+                    override fun onCreateWindow(
+                        view: WebView?,
+                        isDialog: Boolean,
+                        isUserGesture: Boolean,
+                        resultMsg: Message?
+                    ): Boolean {
+                        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                        val newWebView = WebView(view?.context ?: return false)
+                        var handled = false
+                        newWebView.webViewClient = object : WebViewClient() {
+                            private fun forwardToMain(targetUrl: String?) {
+                                if (!handled && !targetUrl.isNullOrBlank()) {
+                                    handled = true
+                                    mainWebView.loadUrl(targetUrl)
+                                }
+                                newWebView.stopLoading()
+                                newWebView.destroy()
+                            }
+
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): Boolean {
+                                forwardToMain(request?.url?.toString())
+                                return true
+                            }
+
+                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                forwardToMain(url)
+                            }
+                        }
+                        transport.webView = newWebView
+                        resultMsg.sendToTarget()
+                        return true
+                    }
+                }
             }
         },
         update = { webView ->
