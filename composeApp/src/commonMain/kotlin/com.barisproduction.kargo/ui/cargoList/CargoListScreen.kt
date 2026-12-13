@@ -45,7 +45,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
@@ -101,15 +100,11 @@ fun CargoListScreen(
     if (uiState.showDeleteConfirmationDialog) {
         DeleteConfirmationDialog(onAction = onAction)
     }
-    var hasPlayedSwipeHint by rememberSaveable { mutableStateOf(false) }
-
     when {
         uiState.isLoading -> LoadingBar()
         else -> CargoListContent(
             modifier = Modifier.fillMaxSize(),
             uiState = uiState,
-            hasPlayedSwipeHint = hasPlayedSwipeHint,
-            onSwipeHintStarted = { hasPlayedSwipeHint = true },
             onAction = onAction,
         )
     }
@@ -120,8 +115,6 @@ fun CargoListScreen(
 fun CargoListContent(
     modifier: Modifier = Modifier,
     uiState: UiState,
-    hasPlayedSwipeHint: Boolean = true,
-    onSwipeHintStarted: () -> Unit = {},
     onAction: (UiAction) -> Unit,
 ) {
     Scaffold(
@@ -135,8 +128,7 @@ fun CargoListContent(
         CargoList(
             modifier = Modifier.padding(innerPadding),
             cargoList = uiState.list,
-            hasPlayedSwipeHint = hasPlayedSwipeHint,
-            onSwipeHintStarted = onSwipeHintStarted,
+            shouldPlaySwipeHint = uiState.shouldPlaySwipeHint,
             onAction = onAction
         )
 
@@ -147,8 +139,7 @@ fun CargoListContent(
 fun CargoList(
     modifier: Modifier = Modifier,
     cargoList: List<CargoModel>,
-    hasPlayedSwipeHint: Boolean = true,
-    onSwipeHintStarted: () -> Unit = {},
+    shouldPlaySwipeHint: Boolean = false,
     onAction: (UiAction) -> Unit
 ) {
     if (cargoList.isEmpty()) {
@@ -158,10 +149,15 @@ fun CargoList(
         var revealedTrackNo by remember { mutableStateOf<String?>(null) }
         var activeSwipeHint by remember { mutableStateOf(false) }
 
-        LaunchedEffect(cargoList.isNotEmpty()) {
-            if (cargoList.isNotEmpty() && !hasPlayedSwipeHint) {
-                onSwipeHintStarted()
+        LaunchedEffect(cargoList.isNotEmpty(), shouldPlaySwipeHint) {
+            if (cargoList.isNotEmpty() && shouldPlaySwipeHint) {
                 activeSwipeHint = true
+                onAction(UiAction.OnSwipeHintPlayed)
+            }
+        }
+
+        LaunchedEffect(activeSwipeHint) {
+            if (activeSwipeHint) {
                 delay(2500.milliseconds)
                 activeSwipeHint = false
             }
@@ -194,6 +190,7 @@ fun CargoList(
                     onExpanded = {
                         activeSwipeHint = false
                         revealedTrackNo = cargo.trackNo
+                        onAction(UiAction.OnSwipeGestureDiscovered)
                     },
                     onCollapsed = {
                         if (revealedTrackNo == cargo.trackNo) {

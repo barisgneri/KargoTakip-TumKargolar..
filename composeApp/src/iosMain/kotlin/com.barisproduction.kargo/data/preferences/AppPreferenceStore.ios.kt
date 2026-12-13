@@ -53,9 +53,18 @@ class IosAppPreferenceStore : AppPreferenceStore {
         }
     }
 
+    override fun getSwipeHintShowCount(): Int {
+        return userDefaults.integerForKey(KEY_SWIPE_HINT_SHOW_COUNT).toInt()
+    }
+
+    override fun setSwipeHintShowCount(count: Int) {
+        userDefaults.setInteger(count.toLong(), KEY_SWIPE_HINT_SHOW_COUNT)
+    }
+
     private companion object {
         const val KEY_THEME = "app_theme_dark"
         const val KEY_LANGUAGE = "app_language"
         const val KEY_SELECTED_COUNTRY = "selected_country"
+        const val KEY_SWIPE_HINT_SHOW_COUNT = "swipe_hint_show_count"
     }
 }

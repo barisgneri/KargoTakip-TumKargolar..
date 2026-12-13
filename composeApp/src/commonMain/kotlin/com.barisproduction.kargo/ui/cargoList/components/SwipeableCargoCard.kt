@@ -10,9 +10,9 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,13 +23,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntOffset
 import com.barisproduction.kargo.ui.theme.KargoTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.ui.tooling.preview.Preview
-import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val REVEAL_THRESHOLD_FRACTION = 0.4f
@@ -55,6 +53,8 @@ fun SwipeableCargoCard(
     var actionWidthPx by remember { mutableFloatStateOf(0f) }
     var cardWidthPx by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    val currentOffsetX: () -> Float = { if (isDragging) dragOffsetX else offsetX.value }
 
     val snapSpec = remember {
         spring<Float>(
@@ -97,31 +97,44 @@ fun SwipeableCargoCard(
     val collapse: () -> Unit = {
         onCollapsed()
         scope.launch {
+            if (isDragging) {
+                offsetX.snapTo(dragOffsetX)
+                isDragging = false
+            }
             offsetX.animateTo(0f, snapSpec)
         }
     }
 
     val dragState = rememberDraggableState { delta ->
         if (actionWidthPx > 0f) {
-            scope.launch {
-                val target = (offsetX.value + delta).coerceIn(-actionWidthPx, 0f)
-                offsetX.snapTo(target)
-            }
+            dragOffsetX = (dragOffsetX + delta).coerceIn(-actionWidthPx, 0f)
+        }
+    }
+
+    val actionsEnabled by remember(isRevealed) {
+        derivedStateOf {
+            actionWidthPx > 0f && (-currentOffsetX() / actionWidthPx) > 0.1f
+        }
+    }
+
+    val isCardOpen by remember(isRevealed) {
+        derivedStateOf {
+            isRevealed || currentOffsetX() < -10f
         }
     }
 
     Box(modifier = modifier.fillMaxWidth()) {
-        val revealProgress = if (actionWidthPx > 0f) {
-            (-offsetX.value / actionWidthPx).coerceIn(0f, 1f)
-        } else {
-            0f
-        }
-
         SwipeButtonBackground(
             modifier = Modifier
                 .matchParentSize()
-                .graphicsLayer { alpha = revealProgress },
-            actionsEnabled = revealProgress > 0.1f,
+                .graphicsLayer {
+                    alpha = if (actionWidthPx > 0f) {
+                        (-currentOffsetX() / actionWidthPx).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                },
+            actionsEnabled = actionsEnabled,
             onActionsMeasured = { width -> actionWidthPx = width },
             onEditClick = {
                 collapse()
@@ -139,37 +152,47 @@ fun SwipeableCargoCard(
                 .onSizeChanged { size ->
                     cardWidthPx = size.width.toFloat()
                 }
-                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .graphicsLayer {
+                    translationX = currentOffsetX()
+                }
                 .draggable(
                     state = dragState,
                     orientation = Orientation.Horizontal,
                     onDragStarted = {
+                        scope.launch { offsetX.stop() }
+                        dragOffsetX = offsetX.value
                         isDragging = true
                         onSwipeStart()
                     },
                     onDragStopped = { velocity ->
-                        isDragging = false
-                        if (actionWidthPx <= 0f) return@draggable
+                        val finalDragOffset = dragOffsetX
+                        if (actionWidthPx <= 0f) {
+                            isDragging = false
+                            return@draggable
+                        }
 
                         val shouldReveal = when {
                             velocity > FLING_VELOCITY_THRESHOLD -> false
                             velocity < -FLING_VELOCITY_THRESHOLD -> true
-                            else -> (offsetX.value < -actionWidthPx * REVEAL_THRESHOLD_FRACTION)
+                            else -> (finalDragOffset < -actionWidthPx * REVEAL_THRESHOLD_FRACTION)
                         }
 
+                        val targetOffset = if (shouldReveal) -actionWidthPx else 0f
                         if (shouldReveal) {
                             onExpanded()
-                            scope.launch {
-                                offsetX.animateTo(-actionWidthPx, snapSpec)
-                            }
                         } else {
-                            collapse()
+                            onCollapsed()
+                        }
+
+                        scope.launch {
+                            offsetX.snapTo(finalDragOffset)
+                            isDragging = false
+                            offsetX.animateTo(targetOffset, snapSpec)
                         }
                     },
                 )
         ) {
-            val isOpen = isRevealed || offsetX.value < -10f
-            content(isOpen, collapse)
+            content(isCardOpen, collapse)
         }
     }
 }

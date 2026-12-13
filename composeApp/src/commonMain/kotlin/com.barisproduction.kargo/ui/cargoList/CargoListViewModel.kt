@@ -9,7 +9,10 @@ import com.barisproduction.kargo.delegation.mvi
 import com.barisproduction.kargo.domain.usecase.GetReviewCompletedUseCase
 import com.barisproduction.kargo.domain.usecase.DeleteCargoUseCase
 import com.barisproduction.kargo.domain.usecase.GetCargosUseCase
+import com.barisproduction.kargo.domain.usecase.MarkSwipeHintDiscoveredUseCase
+import com.barisproduction.kargo.domain.usecase.RecordSwipeHintShownUseCase
 import com.barisproduction.kargo.domain.usecase.SetReviewCompletedUseCase
+import com.barisproduction.kargo.domain.usecase.ShouldShowSwipeHintUseCase
 import com.barisproduction.kargo.domain.repository.AnalyticsTracker
 import com.barisproduction.kargo.domain.model.AnalyticsEvent
 import com.barisproduction.kargo.ui.cargoList.CargoListContract.UiAction
@@ -24,6 +27,9 @@ class CargoListViewModel(
     private val deleteCargoUseCase: DeleteCargoUseCase,
     private val getReviewCompletedUseCase: GetReviewCompletedUseCase,
     private val setReviewCompletedUseCase: SetReviewCompletedUseCase,
+    shouldShowSwipeHintUseCase: ShouldShowSwipeHintUseCase,
+    private val recordSwipeHintShownUseCase: RecordSwipeHintShownUseCase,
+    private val markSwipeHintDiscoveredUseCase: MarkSwipeHintDiscoveredUseCase,
     private val analyticsTracker: AnalyticsTracker
 ) : ViewModel(), MVI<UiState, UiAction, UiEffect> by mvi(UiState()) {
 
@@ -88,13 +94,22 @@ class CargoListViewModel(
                         emitUiEffect(UiEffect.OpenUrl(buildFeedbackMailUri()))
                     }
                 }
+                is UiAction.OnSwipeHintPlayed -> {
+                    recordSwipeHintShownUseCase()
+                    updateUiState { copy(shouldPlaySwipeHint = false) }
+                }
+                is UiAction.OnSwipeGestureDiscovered -> {
+                    markSwipeHintDiscoveredUseCase()
+                    updateUiState { copy(shouldPlaySwipeHint = false) }
+                }
             }
         }
     }
 
     init {
         analyticsTracker.trackEvent(AnalyticsEvent.ScreenView("CargoList"))
-        updateUiState { copy(isLoading = true) }
+        val shouldPlayHint = shouldShowSwipeHintUseCase()
+        updateUiState { copy(isLoading = true, shouldPlaySwipeHint = shouldPlayHint) }
         viewModelScope.launch {
             // Dialog kararını kaçırmamak için önce review durumunu yükle.
             isReviewCompleted = getReviewCompletedUseCase()

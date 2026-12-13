@@ -28,4 +28,7 @@ val useCaseModule = module {
     factoryOf(::GetSystemCountryCodeUseCase)
     factoryOf(::ScanBarcodeUseCase)
     factoryOf(::GetClipboardTextUseCase)
+    factoryOf(::ShouldShowSwipeHintUseCase)
+    factoryOf(::RecordSwipeHintShownUseCase)
+    factoryOf(::MarkSwipeHintDiscoveredUseCase)
 }

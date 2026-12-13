@@ -12,4 +12,7 @@ interface AppPreferenceStore {
 
     fun getSelectedCountry(): String?
     fun setSelectedCountry(countryCode: String?)
+
+    fun getSwipeHintShowCount(): Int
+    fun setSwipeHintShowCount(count: Int)
 }

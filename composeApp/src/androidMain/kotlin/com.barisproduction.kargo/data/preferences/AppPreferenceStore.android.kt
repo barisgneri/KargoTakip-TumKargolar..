@@ -56,10 +56,19 @@ class AndroidAppPreferenceStore(
         }
     }
 
+    override fun getSwipeHintShowCount(): Int {
+        return sharedPreferences.getInt(KEY_SWIPE_HINT_SHOW_COUNT, 0)
+    }
+
+    override fun setSwipeHintShowCount(count: Int) {
+        sharedPreferences.edit { putInt(KEY_SWIPE_HINT_SHOW_COUNT, count) }
+    }
+
     private companion object {
         const val PREF_NAME = "kargo_app_preferences"
         const val KEY_THEME = "app_theme_dark"
         const val KEY_LANGUAGE = "app_language"
         const val KEY_SELECTED_COUNTRY = "selected_country"
+        const val KEY_SWIPE_HINT_SHOW_COUNT = "swipe_hint_show_count"
     }
 }

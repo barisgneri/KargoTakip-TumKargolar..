@@ -10,6 +10,7 @@ object CargoListContract {
         val selectedRating: Int = 0,
         val showDeleteConfirmationDialog: Boolean = false,
         val pendingDeleteTrackNo: String? = null,
+        val shouldPlaySwipeHint: Boolean = false,
     )
 
     sealed class UiAction{
@@ -23,6 +24,8 @@ object CargoListContract {
         data class OnReviewRatingChanged(val rating: Int) : UiAction()
         data object OnReviewDismiss : UiAction()
         data object OnReviewConfirm : UiAction()
+        data object OnSwipeHintPlayed : UiAction()
+        data object OnSwipeGestureDiscovered : UiAction()
     }
     sealed class UiEffect{
         data class ShowError(val message: String) : UiEffect()

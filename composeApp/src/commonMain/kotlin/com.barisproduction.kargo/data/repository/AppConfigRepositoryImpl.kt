@@ -81,4 +81,25 @@ class AppConfigRepositoryImpl(
 
     override val systemLanguageCode: String
         get() = platform.systemLanguageCode
+
+    override fun shouldShowSwipeHint(): Boolean {
+        return preferenceStore.getSwipeHintShowCount() < MAX_SWIPE_HINT_SHOWS
+    }
+
+    override fun recordSwipeHintShown() {
+        val currentCount = preferenceStore.getSwipeHintShowCount()
+        if (currentCount < MAX_SWIPE_HINT_SHOWS) {
+            preferenceStore.setSwipeHintShowCount(currentCount + 1)
+        }
+    }
+
+    override fun markSwipeHintDiscovered() {
+        if (preferenceStore.getSwipeHintShowCount() < MAX_SWIPE_HINT_SHOWS) {
+            preferenceStore.setSwipeHintShowCount(MAX_SWIPE_HINT_SHOWS)
+        }
+    }
+
+    private companion object {
+        const val MAX_SWIPE_HINT_SHOWS = 3
+    }
 }

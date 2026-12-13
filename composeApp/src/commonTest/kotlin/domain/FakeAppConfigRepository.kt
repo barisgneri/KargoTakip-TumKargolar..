@@ -25,4 +25,13 @@ class FakeAppConfigRepository : AppConfigRepository {
 
     override val systemCountryCode: String = "us"
     override val systemLanguageCode: String = "en"
+
+    var swipeHintShowCount: Int = 0
+    override fun shouldShowSwipeHint(): Boolean = swipeHintShowCount < 3
+    override fun recordSwipeHintShown() {
+        if (swipeHintShowCount < 3) swipeHintShowCount++
+    }
+    override fun markSwipeHintDiscovered() {
+        swipeHintShowCount = 3
+    }
 }

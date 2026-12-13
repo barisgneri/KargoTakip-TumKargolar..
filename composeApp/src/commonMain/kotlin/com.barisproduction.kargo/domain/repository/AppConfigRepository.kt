@@ -24,4 +24,9 @@ interface AppConfigRepository {
     // Sistem Bilgileri
     val systemCountryCode: String
     val systemLanguageCode: String
+
+    // Kaydırma İpucu Yönetimi
+    fun shouldShowSwipeHint(): Boolean
+    fun recordSwipeHintShown()
+    fun markSwipeHintDiscovered()
 }
