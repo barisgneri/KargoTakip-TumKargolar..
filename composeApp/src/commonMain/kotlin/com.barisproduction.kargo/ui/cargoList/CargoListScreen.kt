@@ -34,15 +34,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Inventory
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -51,11 +55,13 @@ import com.barisproduction.kargo.ui.cargoList.components.CargoItemCard
 import com.barisproduction.kargo.ui.cargoList.components.CargoListAppBar
 import com.barisproduction.kargo.ui.cargoList.components.DeleteConfirmationDialog
 import com.barisproduction.kargo.ui.cargoList.components.RatingDialog
-import com.barisproduction.kargo.ui.cargoList.components.SwipeButtonBackground
+import com.barisproduction.kargo.ui.cargoList.components.SwipeableCargoCard
 import com.barisproduction.kargo.ui.splash.SplashScreenPreviewProvider
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.jetbrains.compose.ui.tooling.preview.PreviewParameter
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun CargoListScreen(
@@ -95,11 +101,15 @@ fun CargoListScreen(
     if (uiState.showDeleteConfirmationDialog) {
         DeleteConfirmationDialog(onAction = onAction)
     }
+    var hasPlayedSwipeHint by rememberSaveable { mutableStateOf(false) }
+
     when {
         uiState.isLoading -> LoadingBar()
         else -> CargoListContent(
             modifier = Modifier.fillMaxSize(),
             uiState = uiState,
+            hasPlayedSwipeHint = hasPlayedSwipeHint,
+            onSwipeHintStarted = { hasPlayedSwipeHint = true },
             onAction = onAction,
         )
     }
@@ -110,6 +120,8 @@ fun CargoListScreen(
 fun CargoListContent(
     modifier: Modifier = Modifier,
     uiState: UiState,
+    hasPlayedSwipeHint: Boolean = true,
+    onSwipeHintStarted: () -> Unit = {},
     onAction: (UiAction) -> Unit,
 ) {
     Scaffold(
@@ -123,6 +135,8 @@ fun CargoListContent(
         CargoList(
             modifier = Modifier.padding(innerPadding),
             cargoList = uiState.list,
+            hasPlayedSwipeHint = hasPlayedSwipeHint,
+            onSwipeHintStarted = onSwipeHintStarted,
             onAction = onAction
         )
 
@@ -133,32 +147,78 @@ fun CargoListContent(
 fun CargoList(
     modifier: Modifier = Modifier,
     cargoList: List<CargoModel>,
+    hasPlayedSwipeHint: Boolean = true,
+    onSwipeHintStarted: () -> Unit = {},
     onAction: (UiAction) -> Unit
 ) {
     if (cargoList.isEmpty()) {
         EmptyCargoView(modifier = modifier, onAction = onAction)
     } else {
+        val listState = rememberLazyListState()
+        var revealedTrackNo by remember { mutableStateOf<String?>(null) }
+        var activeSwipeHint by remember { mutableStateOf(false) }
+
+        LaunchedEffect(cargoList.isNotEmpty()) {
+            if (cargoList.isNotEmpty() && !hasPlayedSwipeHint) {
+                onSwipeHintStarted()
+                activeSwipeHint = true
+                delay(2500.milliseconds)
+                activeSwipeHint = false
+            }
+        }
+
+        LaunchedEffect(listState.isScrollInProgress) {
+            if (listState.isScrollInProgress) {
+                if (revealedTrackNo != null) {
+                    revealedTrackNo = null
+                }
+                if (activeSwipeHint) {
+                    activeSwipeHint = false
+                }
+            }
+        }
+
         LazyColumn(
+            state = listState,
             modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(spacing.medium),
             verticalArrangement = Arrangement.spacedBy(spacing.small)
         ) {
-            items(cargoList, key = { it.trackNo }) { cargo ->
-                val dismissState = rememberSwipeToDismissBoxState(
-                    initialValue = SwipeToDismissBoxValue.Settled,
-                    positionalThreshold = { it * 0.25f }
-                )
-                SwipeToDismissBox(
-                    state = dismissState,
-                    enableDismissFromStartToEnd = false,
-                    backgroundContent = {
-                        SwipeButtonBackground(
-                            dismissState = dismissState,
-                            cargo = cargo,
-                            onAction = onAction
+            itemsIndexed(cargoList, key = { _, cargo -> cargo.trackNo }) { index, cargo ->
+                val isRevealed = revealedTrackNo == cargo.trackNo
+                val peekDelayMillis = 500L + (index.coerceAtMost(6) * 85L)
+                SwipeableCargoCard(
+                    isRevealed = isRevealed,
+                    playPeekHint = activeSwipeHint,
+                    peekDelayMillis = peekDelayMillis,
+                    onExpanded = {
+                        activeSwipeHint = false
+                        revealedTrackNo = cargo.trackNo
+                    },
+                    onCollapsed = {
+                        if (revealedTrackNo == cargo.trackNo) {
+                            revealedTrackNo = null
+                        }
+                    },
+                    onSwipeStart = {
+                        activeSwipeHint = false
+                        if (revealedTrackNo != cargo.trackNo) {
+                            revealedTrackNo = null
+                        }
+                    },
+                    onEditClick = {
+                        onAction(
+                            UiAction.EditCargo(
+                                cargo.parcelName,
+                                cargo.trackNo,
+                                cargo.cargoName ?: ""
+                            )
                         )
+                    },
+                    onDeleteClick = {
+                        onAction(UiAction.RequestDelete(trackNo = cargo.trackNo))
                     }
-                ) {
+                ) { isCardOpen, collapse ->
                     cargo.apply {
                         CargoItemCard(
                             title = cargoName,
@@ -166,11 +226,16 @@ fun CargoList(
                             courierName = parcelName,
                             imageUrl = logo,
                             dateAdded = createdAt?.toRelativeTime() ?: stringResource(Res.string.no_date_info),
-                            onClick = { onAction(UiAction.NavigateToTracking(parcelName, trackNo)) }
+                            onClick = {
+                                if (isCardOpen) {
+                                    collapse()
+                                } else {
+                                    onAction(UiAction.NavigateToTracking(parcelName, trackNo))
+                                }
+                            }
                         )
                     }
                 }
-
             }
         }
     }
